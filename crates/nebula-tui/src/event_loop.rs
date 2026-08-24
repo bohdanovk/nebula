@@ -3778,6 +3778,72 @@ fn restore_session(app: &mut App, out: &mut Vec<ClientRequest>) {
     }
 }
 
+/// Follow a hook-reported cwd move for the agent whose PTY is already on
+/// screen. Only the sidebar context changes: the parser, focus, input lock,
+/// and daemon attachment stay untouched, so the conversation never blanks
+/// or replays while its row moves between worktrees.
+fn follow_attached_agent_reparent(
+    app: &mut App,
+    agent_id: &AgentId,
+    worktree_id: &WorktreeId,
+) -> bool {
+    let Some(worktree_index) = app
+        .visible_worktrees()
+        .iter()
+        .position(|worktree| &worktree.id == worktree_id)
+    else {
+        return false;
+    };
+
+    // Prove the agent is visible at the destination before changing any
+    // selection or remembered context. Re-homes only target live,
+    // non-archived agents, but keeping this fail-soft matches the daemon.
+    let old_worktree_index = app.sel_worktree;
+    let old_session_index = app.sel_session;
+    app.sel_worktree = worktree_index;
+    let sref = SessionRef::Agent(agent_id.clone());
+    let destination_session = app
+        .visible_session_rows()
+        .iter()
+        .position(|row| row.sref().as_ref() == Some(&sref));
+    app.sel_worktree = old_worktree_index;
+    app.sel_session = old_session_index;
+    let Some(session_index) = destination_session else {
+        return false;
+    };
+
+    // After the upsert, the old worktree's current row is the neighbor that
+    // should be restored when the user returns there. A link row has no
+    // session behind it, so at minimum remove a stale pointer to the agent
+    // that just moved.
+    if let Some(old_worktree_id) = app.selected_worktree().map(|worktree| worktree.id.clone()) {
+        let replacement = app
+            .selected_session_row()
+            .filter(|row| !row.is_archived_agent())
+            .and_then(|row| row.sref())
+            .filter(|candidate| candidate != &sref);
+        if let Some(replacement) = replacement {
+            app.last_session_for_worktree
+                .insert(old_worktree_id.clone(), replacement);
+        } else if app.last_session_for_worktree.get(&old_worktree_id) == Some(&sref) {
+            app.last_session_for_worktree.remove(&old_worktree_id);
+        }
+    }
+
+    // Make the moved agent the remembered context at its destination.
+    app.sel_worktree = worktree_index;
+    app.sel_session = session_index;
+    if let Some(project_id) = app.selected_project().map(|project| project.id.clone()) {
+        app.last_worktree_for_project
+            .insert(project_id, worktree_id.clone());
+    }
+    app.last_session_for_worktree
+        .insert(worktree_id.clone(), sref);
+    schedule_prewarm(app);
+    schedule_pr_lookup(app);
+    true
+}
+
 /// Land the selection on `select_when_seen` — a session just created, or
 /// moved into another worktree of this project: directly when its row is
 /// visible under the selected worktree, else by switching to the worktree it
@@ -5547,13 +5613,36 @@ fn handle_server_event(app: &mut App, event: ServerEvent, out: &mut Vec<ClientRe
             app.dirty = true;
         }
         ServerEvent::EntityUpserted { entity } => {
+            // A hook-driven cwd re-home arrives as an ordinary Agent upsert.
+            // When it is the session currently on screen, move the sidebar
+            // context with it without taking the PTY through a detach/attach
+            // replay. Explicit menu moves already carry select_when_seen and
+            // keep their existing respawn-and-follow path.
+            let attached_reparent = match &entity {
+                nebula_core::Entity::Agent(updated) if app.select_when_seen.is_none() => {
+                    let moved = app.tree.agents.iter().any(|existing| {
+                        existing.id == updated.id && existing.worktree_id != updated.worktree_id
+                    });
+                    let attached = app
+                        .term
+                        .as_ref()
+                        .is_some_and(|term| term.sref == SessionRef::Agent(updated.id.clone()));
+                    (moved && attached).then(|| (updated.id.clone(), updated.worktree_id.clone()))
+                }
+                _ => None,
+            };
             let before = selection_snapshot(app);
             apply_upsert(app, entity);
             // Cursors follow the row they were on across regroups (pin
             // toggles, re-homes); a row that left its list (archived away,
             // moved elsewhere) hands the cursor — and the terminal pane —
             // to its neighbor.
-            reconcile_selection(app, before, out);
+            let followed_attached = attached_reparent.is_some_and(|(agent, worktree)| {
+                follow_attached_agent_reparent(app, &agent, &worktree)
+            });
+            if !followed_attached {
+                reconcile_selection(app, before, out);
+            }
             // Fix the selection onto a session we just created — or follow
             // one we just moved into another worktree of this project.
             land_pending_selection(app, out);
@@ -9608,6 +9697,30 @@ mod tests {
         })
     }
 
+    fn test_agent(
+        id: &str,
+        worktree_id: &str,
+        status: nebula_core::AgentStatus,
+        sort_order: i64,
+    ) -> nebula_core::Agent {
+        nebula_core::Agent {
+            id: AgentId(id.into()),
+            worktree_id: WorktreeId(worktree_id.into()),
+            name: format!("agent-{id}"),
+            status,
+            archived: false,
+            archived_at: 0,
+            pinned: false,
+            kind: nebula_core::AgentKind::Claude,
+            model: None,
+            effort: None,
+            session_id: None,
+            sort_order,
+            status_changed_at: 0,
+            alive: true,
+        }
+    }
+
     #[test]
     fn move_agent_menu_requests_move_and_selection_follows_the_upsert() {
         use nebula_core::{Agent, AgentStatus, Entity, Worktree};
@@ -9678,6 +9791,147 @@ mod tests {
         );
         assert_eq!(app.sel_session, 0);
         assert!(app.select_when_seen.is_none(), "follow intent consumed");
+    }
+
+    #[test]
+    fn active_agent_reparent_follows_worktree_without_reattaching() {
+        use nebula_core::{AgentStatus, Entity, Worktree};
+        let mut app = App::new();
+        seed_tree(&mut app); // p1 / w1(main) / a1
+        let feature = Worktree {
+            id: WorktreeId("w2".into()),
+            project_id: nebula_core::ProjectId("p1".into()),
+            path: "/tmp/demo/.claude/worktrees/feat".into(),
+            branch: "worktree-feat".into(),
+            is_main: false,
+            pinned: false,
+            sort_order: 0,
+        };
+        hse(
+            &mut app,
+            ServerEvent::EntityUpserted {
+                entity: Entity::Worktree(feature.clone()),
+            },
+        );
+        hse(
+            &mut app,
+            ServerEvent::EntityUpserted {
+                entity: Entity::Agent(test_agent("a2", "w1", AgentStatus::Fresh, 1)),
+            },
+        );
+        app.focus = Focus::Terminal;
+        app.term_locked = true;
+        app.term = Some(AttachedTerm::new(
+            SessionRef::Agent(AgentId("a1".into())),
+            80,
+            24,
+        ));
+        app.term
+            .as_mut()
+            .unwrap()
+            .parser
+            .process(b"conversation stays visible");
+        let mut out = Vec::new();
+
+        handle_server_event(
+            &mut app,
+            ServerEvent::EntityUpserted {
+                entity: Entity::Agent(test_agent("a1", "w2", AgentStatus::Running, 0)),
+            },
+            &mut out,
+        );
+
+        assert_eq!(
+            app.selected_worktree().map(|w| w.id.clone()),
+            Some(feature.id.clone()),
+            "the visible context follows the active agent's new worktree"
+        );
+        assert_eq!(
+            app.selected_session_row().and_then(|row| row.sref()),
+            Some(SessionRef::Agent(AgentId("a1".into())))
+        );
+        assert_eq!(app.focus, Focus::Terminal);
+        assert!(app.term_locked);
+        assert_eq!(
+            app.term.as_ref().unwrap().parser.screen().contents(),
+            "conversation stays visible"
+        );
+        assert!(
+            !out.iter().any(|request| matches!(
+                request,
+                ClientRequest::Attach { .. } | ClientRequest::Detach { .. }
+            )),
+            "re-homing the row must not replay an already-visible PTY: {out:?}"
+        );
+        assert_eq!(
+            app.last_worktree_for_project
+                .get(&nebula_core::ProjectId("p1".into())),
+            Some(&feature.id)
+        );
+        assert_eq!(
+            app.last_session_for_worktree.get(&feature.id),
+            Some(&SessionRef::Agent(AgentId("a1".into())))
+        );
+        assert_eq!(
+            app.last_session_for_worktree.get(&WorktreeId("w1".into())),
+            Some(&SessionRef::Agent(AgentId("a2".into())))
+        );
+    }
+
+    #[test]
+    fn background_agent_reparent_does_not_steal_the_active_context() {
+        use nebula_core::{AgentStatus, Entity, Worktree};
+        let mut app = App::new();
+        seed_tree(&mut app); // p1 / w1(main) / a1
+        hse(
+            &mut app,
+            ServerEvent::EntityUpserted {
+                entity: Entity::Worktree(Worktree {
+                    id: WorktreeId("w2".into()),
+                    project_id: nebula_core::ProjectId("p1".into()),
+                    path: "/tmp/demo/.claude/worktrees/feat".into(),
+                    branch: "worktree-feat".into(),
+                    is_main: false,
+                    pinned: false,
+                    sort_order: 0,
+                }),
+            },
+        );
+        hse(
+            &mut app,
+            ServerEvent::EntityUpserted {
+                entity: Entity::Agent(test_agent("a2", "w1", AgentStatus::Running, 1)),
+            },
+        );
+        app.focus = Focus::Terminal;
+        app.term_locked = true;
+        app.term = Some(AttachedTerm::new(
+            SessionRef::Agent(AgentId("a1".into())),
+            80,
+            24,
+        ));
+        let mut out = Vec::new();
+
+        handle_server_event(
+            &mut app,
+            ServerEvent::EntityUpserted {
+                entity: Entity::Agent(test_agent("a2", "w2", AgentStatus::Running, 1)),
+            },
+            &mut out,
+        );
+
+        assert_eq!(
+            app.selected_worktree().map(|w| w.id.clone()),
+            Some(WorktreeId("w1".into()))
+        );
+        assert_eq!(
+            app.selected_session_row().and_then(|row| row.sref()),
+            Some(SessionRef::Agent(AgentId("a1".into())))
+        );
+        assert!(
+            out.is_empty(),
+            "background re-home emitted requests: {out:?}"
+        );
     }
 
     #[test]

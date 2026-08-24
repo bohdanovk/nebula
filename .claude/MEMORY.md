@@ -418,10 +418,15 @@ possible, when this happens I want to move the session out of that main worktree
 Later, twice more: "there is a strange bug where … after I manually move a session to that work tree, at
 some point in the future that original session seems to switch back to whatever worktree it originally
 was…" and "the session takes a while before it is moved into the worktree… is there a way to make
-automatically move…"
+automatically move…" Latest follow-up: "there is case when I start a chat in main branch for example but
+tell agent to create and work in wortree… we need to move the agent session to worktree and make it active
+… with no flicking."
 
 **Did:** `7570387` re-homes an agent row by hook-reported cwd. The cwd probe is the
-`("PostToolUse", Some("Bash|EnterWorktree|ExitWorktree"))` matcher in `hooks/installer.rs`.
+`("PostToolUse", Some("Bash|EnterWorktree|ExitWorktree"))` matcher in `hooks/installer.rs`. The TUI now
+recognizes when that upsert moves the agent already displayed in the terminal and
+`follow_attached_agent_reparent` in `event_loop.rs` switches the worktree/session selections in place,
+preserving the PTY parser, terminal focus, and input lock. Background agents do not steal context.
 
 **Gotchas:**
 - Claude uses its own **EnterWorktree** tool, not `git worktree add`. That creates a **locked** worktree
@@ -432,6 +437,9 @@ automatically move…"
   checkouts *inside* the repo re-home.
 - Before the `EnterWorktree` matcher existed, the row only moved at the turn's `Stop` — measured **~34s
   late**, which is exactly the "takes a while" the user reported.
+- The manual `select_when_seen` follow path is wrong for hook-driven re-homes: it sends `Detach` then
+  `Attach` for the same agent and changes focus to Sessions, replaying the terminal. Automatic follow has
+  to update selection memory directly and leave the existing attachment untouched.
 - **Hooks are snapshotted at session start**, so any hook-set change only reaches newly spawned sessions.
 
 ### Cmd+P Never Reaches The Agent In Terminal.app — 2026-08-18
