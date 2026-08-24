@@ -6272,12 +6272,12 @@ mod tests {
     }
 
     #[test]
-    fn l_adds_a_link_to_the_selected_worktree() {
+    fn shift_l_adds_a_link_to_the_selected_worktree() {
         let mut app = App::new();
         seed_tree(&mut app);
         app.focus = Focus::Sessions;
         let mut out = Vec::new();
-        press(&mut app, KeyCode::Char('l'), KeyModifiers::NONE, &mut out);
+        press(&mut app, KeyCode::Char('L'), KeyModifiers::SHIFT, &mut out);
         let Some(Overlay::Prompt(p)) = &app.overlay else {
             panic!("expected the add-link prompt, got {:?}", app.overlay);
         };
@@ -14089,13 +14089,13 @@ mod tests {
     }
 
     #[test]
-    fn h_opens_hosts_picker_newest_first() {
+    fn shift_h_opens_hosts_picker_newest_first() {
         with_seeded_hosts(|| {
             let mut app = App::new();
             let mut out = Vec::new();
-            press(&mut app, KeyCode::Char('h'), KeyModifiers::NONE, &mut out);
+            press(&mut app, KeyCode::Char('H'), KeyModifiers::SHIFT, &mut out);
             let Some(Overlay::Hosts(view)) = &app.overlay else {
-                panic!("h should open the hosts picker, got {:?}", app.overlay);
+                panic!("H should open the hosts picker, got {:?}", app.overlay);
             };
             assert_eq!(view.hosts.len(), 2);
             assert_eq!(view.hosts[0].host, "new@two", "most recent first");
@@ -14122,7 +14122,7 @@ mod tests {
         with_seeded_hosts(|| {
             let mut app = App::new();
             let mut out = Vec::new();
-            press(&mut app, KeyCode::Char('h'), KeyModifiers::NONE, &mut out);
+            press(&mut app, KeyCode::Char('H'), KeyModifiers::SHIFT, &mut out);
             press(&mut app, KeyCode::Char('j'), KeyModifiers::NONE, &mut out);
             press(&mut app, KeyCode::Enter, KeyModifiers::NONE, &mut out);
             assert!(app.should_quit, "Enter hands off by quitting");
@@ -14138,7 +14138,7 @@ mod tests {
         with_seeded_hosts(|| {
             let mut app = App::new();
             let mut out = Vec::new();
-            press(&mut app, KeyCode::Char('h'), KeyModifiers::NONE, &mut out);
+            press(&mut app, KeyCode::Char('H'), KeyModifiers::SHIFT, &mut out);
             press(&mut app, KeyCode::Char('d'), KeyModifiers::NONE, &mut out);
             match &app.overlay {
                 Some(Overlay::Hosts(view)) => {
@@ -14159,7 +14159,7 @@ mod tests {
         with_seeded_hosts(|| {
             let mut app = App::new();
             let mut out = Vec::new();
-            press(&mut app, KeyCode::Char('h'), KeyModifiers::NONE, &mut out);
+            press(&mut app, KeyCode::Char('H'), KeyModifiers::SHIFT, &mut out);
             // Draw once so the modal writes back its hit-test rects.
             let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
             terminal.draw(|f| ui::draw(f, &mut app)).unwrap();
@@ -14183,7 +14183,7 @@ mod tests {
             // Reopened, a click outside the modal closes it.
             app.should_quit = false;
             app.pending_ssh = None;
-            press(&mut app, KeyCode::Char('h'), KeyModifiers::NONE, &mut out);
+            press(&mut app, KeyCode::Char('H'), KeyModifiers::SHIFT, &mut out);
             terminal.draw(|f| ui::draw(f, &mut app)).unwrap();
             handle_mouse(
                 &mut app,
@@ -14200,7 +14200,7 @@ mod tests {
         with_seeded_hosts(|| {
             let mut app = App::new();
             let mut out = Vec::new();
-            press(&mut app, KeyCode::Char('h'), KeyModifiers::NONE, &mut out);
+            press(&mut app, KeyCode::Char('H'), KeyModifiers::SHIFT, &mut out);
             press(&mut app, KeyCode::Char('a'), KeyModifiers::NONE, &mut out);
             // While typing, list verbs are just characters — q must not
             // close, d must not delete.
@@ -14233,7 +14233,7 @@ mod tests {
         with_seeded_hosts(|| {
             let mut app = App::new();
             let mut out = Vec::new();
-            press(&mut app, KeyCode::Char('h'), KeyModifiers::NONE, &mut out);
+            press(&mut app, KeyCode::Char('H'), KeyModifiers::SHIFT, &mut out);
             press(&mut app, KeyCode::Char('a'), KeyModifiers::NONE, &mut out);
             press(&mut app, KeyCode::Enter, KeyModifiers::NONE, &mut out);
             match &app.overlay {
@@ -14260,7 +14260,7 @@ mod tests {
         crate::hosts::with_hosts_path(path, || {
             let mut app = App::new();
             let mut out = Vec::new();
-            press(&mut app, KeyCode::Char('h'), KeyModifiers::NONE, &mut out);
+            press(&mut app, KeyCode::Char('H'), KeyModifiers::SHIFT, &mut out);
             assert!(matches!(app.overlay, Some(Overlay::Hosts(_))));
             let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
             terminal.draw(|f| ui::draw(f, &mut app)).unwrap();
