@@ -351,7 +351,7 @@ fn create_worktree(tui: &mut TuiHarness, branch: &str) {
     // A fresh worktree auto-focuses the sessions panel (so `n` starts an
     // agent); hop back to Worktrees so callers stay panel-stable.
     tui.wait_for_text(FOOTER_SESSIONS);
-    tui.send(b"\x1b[D"); // ← (h is the hosts picker)
+    tui.send(b"h");
     tui.wait_for_text(FOOTER_WORKTREES);
 }
 
@@ -403,6 +403,16 @@ fn tui_projects_worktrees_agents_navigation() {
     tui.wait_for_gone(FOOTER_SESSIONS);
     tui.send(b"\t");
     tui.wait_for_text(FOOTER_PROJECTS); // wrapped around
+
+    // ---- h/l move horizontally; arrows remain discoverable fallbacks ----
+    tui.send(b"l");
+    tui.wait_for_text(FOOTER_WORKTREES);
+    tui.send(b"l");
+    tui.wait_for_text(FOOTER_SESSIONS);
+    tui.send(b"h");
+    tui.wait_for_text(FOOTER_WORKTREES);
+    tui.send(b"h");
+    tui.wait_for_text(FOOTER_PROJECTS);
 
     // ---- Enter drills from Projects into Worktrees ----
     tui.send(b"\r");
@@ -464,7 +474,7 @@ fn tui_projects_worktrees_agents_navigation() {
     tui.wait_for_text(FOOTER_SESSIONS);
 
     // ---- sessions are per-worktree: feat-b has no agent-1 ----
-    tui.send(b"\x1b[D"); // ← back to Worktrees (feat-a still selected)
+    tui.send(b"h"); // back to Worktrees (feat-a still selected)
     tui.wait_for_text(FOOTER_WORKTREES);
     tui.send(b"j"); // feat-b
     tui.wait_for_selected("feat-b");
@@ -474,7 +484,7 @@ fn tui_projects_worktrees_agents_navigation() {
     tui.wait_for_text("agent-1");
 
     // ---- toggling projects swaps the whole worktree panel ----
-    tui.send(b"\x1b[D"); // ← focus Projects
+    tui.send(b"h"); // focus Projects
     tui.wait_for_text(FOOTER_PROJECTS);
     tui.send(b"j"); // select beta-proj
     tui.wait_for_selected("beta-proj");
@@ -634,8 +644,8 @@ fn tui_link_crud_in_sessions_panel() {
     // The root worktree row must exist before a link has an owner.
     tui.wait_for_text("⌂ root");
 
-    // ---- create: l prompts, the URL lands in a LINKS group ----
-    tui.send(b"l");
+    // ---- create: L prompts, the URL lands in a LINKS group ----
+    tui.send(b"L");
     tui.wait_for_text("Add link");
     tui.type_str("https://example.dev/spec");
     tui.send(b"\r");
@@ -653,7 +663,7 @@ fn tui_link_crud_in_sessions_panel() {
     tui.wait_for_text("example.dev/spec/v2");
 
     // ---- a second link: both list under the one header ----
-    tui.send(b"l");
+    tui.send(b"L");
     tui.wait_for_text("Add link");
     // Typed without a scheme — the daemon normalizes it to https://.
     // Short on purpose: the Sessions panel truncates long rows.
@@ -708,7 +718,7 @@ fn tui_pull_request_row_leads_the_links_group() {
     tui.wait_for_text("can't be deleted");
 
     // A link the user adds lands under it.
-    tui.send(b"l");
+    tui.send(b"L");
     tui.wait_for_text("Add link");
     tui.type_str("example.dev/spec");
     tui.send(b"\r");

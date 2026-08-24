@@ -54,8 +54,9 @@ nebula
 ```
 
 You get four columns, left to right: **Projects → Worktrees → Sessions →
-Terminal**. `Tab` / `Shift+Tab` (or `←` / `→`) move focus between columns,
-`j` / `k` move the selection inside one, and `Enter` drills in. With no
+Terminal**. `h` / `l` move focus between columns, `j` / `k` move the
+selection inside one, and `Enter` drills in. `Tab` / `Shift+Tab` cycle all
+four panes; arrow keys remain available as alternatives. With no
 projects yet you get the splash instead — press `n` to add one without
 leaving the TUI.
 
@@ -208,7 +209,8 @@ Defaults — every one of them is rebindable in Settings → Hotkeys (`s`).
 
 | Context | Key | Action |
 |---|---|---|
-| Panels | `Tab`/`Shift+Tab`, `←/→`, `j/k` | move focus / selection |
+| Panels | `h/l` (or `←/→`), `j/k` (or `↓/↑`) | move focus / selection |
+| Panels | `Tab`/`Shift+Tab` | cycle focus through all four panes |
 | Panels | `Ctrl+→` | cross into the terminal pane without attaching (plain `→` stops at Sessions) |
 | Panels | `Enter` | drill in; on a session: attach |
 | Any panel | `/` | fuzzy jump across every project, worktree and session (`Ctrl+n/p` move, `Ctrl+o` opens the hit, `Ctrl+f` just lands the selection on it) |
@@ -229,11 +231,11 @@ Defaults — every one of them is rebindable in Settings → Hotkeys (`s`).
 | Any panel | `g` | git diff for the selected worktree: filter, `↑↓` files, `Shift+↑↓`/`PgUp/PgDn`/`Ctrl+d/u` scroll, `Ctrl+r` marks a file reviewed ✓ |
 | Any panel | `Shift+G` | open the selected repo's page on its git host — the `origin` remote (`git@github.com:o/r.git`, `ssh://`, `https://`) turned into a browsable URL, credentials stripped |
 | Any panel | `f` / `F` / `b` | find file / find in files (`git grep`) / file tree browser, all scoped to the selected worktree — `Enter` opens the file in an editor modal (at the matched line, for `F`); in `f` and `b`, `Ctrl+y` copies the path |
-| Any panel | `l` | attach a link (pull request, doc, ticket) to the selected worktree — it lands in the Sessions panel's LINKS group, above any open pull request nebula finds with `gh` |
+| Any panel | `Shift+L` | attach a link (pull request, doc, ticket) to the selected worktree — it lands in the Sessions panel's LINKS group, above any open pull request nebula finds with `gh` |
 | Sessions | `Enter` / `r` / `d` on a link | open it in the browser / edit its URL / delete it (the detected pull request opens but can't be edited or deleted) |
 | Any panel | `t` | new shell terminal in the selected worktree's directory (Projects panel: the repo root) |
 | Any panel | `w` | workspace switcher: `Enter` opens, `n`/`r`/`d` create/rename/delete (the open workspace shows bottom-left; `/` and the panels scope to it) |
-| Any panel | `h` | ssh hosts: every `nebula ssh` destination, newest first. `Enter`/click reconnects (quits this TUI and execs a fresh `nebula ssh` — local sessions keep running), `a` types a new `user@host [dir]`, `d` removes |
+| Any panel | `Shift+H` | ssh hosts: every `nebula ssh` destination, newest first. `Enter`/click reconnects (quits this TUI and execs a fresh `nebula ssh` — local sessions keep running), `a` types a new `user@host [dir]`, `d` removes |
 | Any panel | `m` or right-click | context menu |
 | Any panel | `z` | full-screen terminal: collapse the sidebars and lock input into the attached session |
 | Any panel | `s` | settings overlay (theme, editor, agent defaults, timeouts) — its Hotkeys tab rebinds every key in this table |
@@ -268,7 +270,7 @@ nebula workspace list           # list workspaces; * marks the open one
 nebula workspace rename <a> <b> # rename a workspace
 nebula workspace delete <name>  # delete an empty workspace
 nebula ssh <host> [dir]   # open nebula on a remote machine over ssh (installs it there if
-                          # missing); destinations are remembered for the TUI's `h` picker
+                          # missing); destinations are remembered for the TUI's Shift+H picker
 nebula upgrade            # install the latest release (--force on a dev build)
 ```
 
